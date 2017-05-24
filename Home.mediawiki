@@ -13,6 +13,9 @@ The SkiROS system consist of three shells running the main nodes (task manager, 
 The system can be completely controlled and monitored from the GUI.
 
 For more specific guides refer to:
-* [[SkiROS develop | Development]]
+* SkiROS development
+** [[SkiROS plugins| Develop plugins]]
+** [[SkiROS config | System configuration]]
+** [[Ontology | Ontology editing]]
 * [[SkiROS launch | System launch]]
 * [[SkiROS GUI]]
