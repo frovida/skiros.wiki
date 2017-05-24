@@ -1,0 +1,17 @@
+The SkiROS system rely on a semantic database for the knowledge integration of skills and modules, to describe the environment and the robot hardware and capabilities. The core of the robot's knowledge is organized into an ontology in the Web Ontology Language (OWL) format. 
+An ontology consists of a set of definitions of basic categories (objects, relations, properties) which describe the elements of the domain of interest, their properties, and the relations they maintain with each other.
+
+=== Software === 
+An open-source program to edit the OWL ontology is Protege, that can be downloaded from this link [http://protege.stanford.edu].
+
+On ubuntu, the program doesn't have to be installed, it can be executed immediately using the ''run.sh'' script.
+
+=== Visualize === 
+
+The ontology used for the STAMINA project can be found in ''skiros/owl/stamina.owl''.
+
+To visualize the ontology, open the file with the Protege editor and click on the entity tab. It present the taxonomies of entities (up left) and of relations (bottom left).
+
+=== Edit ===
+
+TODO
