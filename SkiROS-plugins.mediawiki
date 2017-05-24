@@ -1,0 +1,93 @@
+The development in SkiROS is based on plugin development. 
+The plug-ins are C++ classes, derived from an abstract base class. Several plugins can derive from the same abstract class. For example, any skill derives from the abstract class skill base. The following plugins can be developed:
+* '''skill''' - an action with pre- and postconditions that can be concatenated to form a complete task. Base class: skiros_skill/skill_base.h
+* '''primitive''' - a simple action without pre- and postconditions, that is concatenated manually from a expert programmer inside a skill. The primitives support hierachical composition. Base class: skiros_skill/module_base.h
+* '''condition''' - a desired world state. It is expressed as a boolean variable (true/false) applied on a property of an element (property condition) or a relation between two elements (relation condition). Base class: skiros_world_model/condition.h
+* '''discrete reasoner''' - an helper class necessary to link the semantic object deﬁnition to discrete data necessary for the robot operation. Base class: skiros_world_model/discrete_reasoner.h
+
+== Primitives ==
+A SkiROS primitive, or module, is a C++ software class based on the standard [http://wiki.ros.org/pluginlib ROS plug-in system]. In particular, those who are experienced in programming ROS nodelets will probably ﬁnd it straightforward to program SkiROS modules. Developing a module consists of programming a C++ class derived from an abstract template. The basic module, or primitive, usually implements an atomic functionality like opening a gripper, locating an object with a camera, etc. These functionalities can be reused in other primitives or skills or executed individually from the module tab of the [[SkiROS GUI]]. It requires to specify the following virtual functions:
+ $ // ! \brief personalized initialization routine
+ $ virtual bool onInit () = 0;
+ $ // ! \brief module main
+ $ virtual int execute () = 0;
+ $ // ! \brief specialized pre−preempt routine
+ $ virtual void onPreempt () ;
+The onInit() function is called when the skill manager is started to initialize the primitive. The execute() function is called when the primitive is executed from the GUI or called by another module. The onPreempt() function is called when the primitive is stopped, e.g. from the GUI. All primitives have protected access to a standard set of interfaces:
+ $ // ! \brief Interface with the parameter set
+ $ boost::shared_ptr<ParamHandler> getParamHandler();
+ $ // ! \brief Interface with the skiros world model
+ $ boost::shared_ptr<WorldModelInterfaceS> getWorldHandler();
+ $ // ! \brief Interface to modules
+ $ boost::shared_ptr<SkillManagerInterface> getModulesHandler();
+ $ // ! \brief Interface with the ROS network
+ $ boost::shared_ptr<NodeHandle> getNodeHandler(); 
+
+=== Parameters === 
+Every module relies on a dynamic set of parameters to configure the execution and that will appear on the GUI. '''getParamHandler()''' is the interface to define and retrieve parameters. The primitive’s parameter set is defined in the classconstructor. Insert a parameter:
+ getParamHandler()−>addParam<my::Type>(”myKey”, ”My description”,skiros_common::online, 3);
+Here we are adding a parameter definition, specifying in the order: the key, a brief description, the parameter type, and the vector length. The template argument has to be specified explicitly too. In the above example we define an online parameter as a vector of 3 doubles. The key myKey can be used at execution time to access the parameter value. Get the value:
+ std::vector<double> myValue = getParamHandler()−>getParamValues<double>(”myKey”);
+The parameter state is defined as initialized until its value get specified. After this the state changes to specified. A module cannot run until all unspecified parameters are specified. Define a parameter with a default value.
+ getParamHandler()−>addParamWithDefaultValue(”myKey”, true, ”My description”, skiros_common::offline ,1);
+In this case, the parameter will be initialized to true. When an input parameter is a world’s element, it is possible to apply a special rule to limit the input range. In fact sometimes a module requires a precise type of element as input. For example, a pick skill can pick up only elements of type Manipulatable. In this case, it is possible to use a partial definition. For example:
+ '/skiros lib/skiros lib dummy skills/src/pick.cpp ' L .34:
+ getParamHandler()−>addParamWithDefaultValue(”object” , skiros_wm::Element(”Manipulatable”), ”Object to pick up”);
+In this example, only subtypes of Manipulatable will be valid as input for the object parameter. Every module can have a customized amount of parameters. The parameters support any data type that can be serialized in a ROS message. This means all the standard data types and all the ROS messages. ROS messages requires a quick but non-trivial procedure to be included in the system, that is excluded here. The parameters are divided in the following categories:
+* online - parameters that must always be specified
+* offline - usually are conﬁguration parameters with a default value, such as the desired movement speed, grasp force, or stiffness of the manipulator
+* optional - like an oﬄine parameter, but can be left unspecified
+* hardware - indicate a robot’s device the module need to access. This can be changed at every module call (e.g. to locate with different cameras)
+* config - like an hardware parameter, but it is specified when the module loads and cannot be changed afterwards. (e.g. an arm motion module bounded to a particular arm)
+* planning - a parameter necessary for pre and post condition check in a skill. This is set automatically and doesn’t appear on the UI.
+
+=== World model access ===
+Modules’ operations apply over an abstract world model, which has to been constantly matched to the real world. '''getWorldHandler()''' allows to interact with the world model. The atomic world model’s data type is the '''skiros_wm::element'''. In fact, the element is the most common input parameter for a module. An element structure is the following:
+ //Unique Identifier of the element in the DB
+ int id;
+ // Individual identifier in the ontology
+ std::string label;
+ //Category identifier in the ontology
+ std::string type;
+ //Last update time stamp
+ ros::Time last_update;
+ //A list of properties (color ,pose ,size ,etc..)
+ std::map<std::string, skiros_common::Param> properties;
+
+The first 3 fields are necessary to relate the element in the ontology (label and type) and the scene database (id). The properties list contains all relevant information associated to the object.
+
+There are two world model memory, a long term and a short term. Long term memory is used to store information independent from the environment, e.g. object shapes, grasping poses and placing poses. The short term memory keeps track of the objects in the current scene, organized in a [https://en.wikipedia.org/wiki/Scene_graph scene graph structure]. A scene graph is a non cyclic tree.. TODO. For example, to add an element in the scene:
+
+ skiros_wm::Element object(object_type);
+ snapshot_object.addProperty("PropertyType", property_value);
+ getWorldHandle()->addElement(object, container_.id(), relation_type);
+
+To add an element in the long term memory:
+
+ skiros_wm::Element snapshot_object(concept::Str[concept::Snapshot]);
+ snapshot_object.label() = unique_id;
+ snapshot_object.addPropertyString(data::Str[data::BaseFrameId], base_frame);
+ getWorldHandle()->addIndividual(snapshot_object);
+
+Note: if another element exists with same id, it will be overwritten.
+
+=== Invoke modules ===
+Each module can recursively invoke other modules’ execution. '''getModulesHandler()''' allows the primitive to interact with other modules. For example, the pick skill invoke the locate module with the following:
+ '/skiros std lib/skiros lib dummy skills/src/pick.cpp' L .155: 
+ skiros::Module locate(getModulesHandler(), ”locate fake”, this−>moduleType());
+ locate.setParam(”Camera”, camera_up_);
+ locate.setParam(”Container”, container_);
+ locate.exe();
+ locate.waitResult();
+ v = getWorldHandle()−>getChildElements(container_ , ”” , objObject.type());
+
+Here, line 2 instantiate a proxy class for the module named locate_fake. Line 3 and 4 set the parameters and line 5 request the execution. The execution is non blocking, so that is possible to call several modules in parallel. In this case, we wait for the execution end and then we retrieve the list of located object
+
+== Skills ==
+TODO
+
+== Conditions ==
+TODO
+
+== Discrete reasoners ==
+TODO
